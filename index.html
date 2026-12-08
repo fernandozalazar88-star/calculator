@@ -1,0 +1,1787 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Calculator</title>
+  <meta name="description" content="An animated calculator with scientific buttons and history." />
+  <style>
+    /* Design tokens — one place to change the whole appearance */
+    :root {
+      --bg: #0a0d12;
+      --bg-2: #11151d;
+      --panel: #151a23;
+      --key: #1c222d;
+      --key-2: #232b38;
+      --text: #f5f1e8;
+      --muted: rgba(245, 241, 232, 0.55);
+      --faint: rgba(245, 241, 232, 0.34);
+      --accent: #ffb020;          /* amber: operators */
+      --accent-2: #ff8a3d;
+      --accent-soft: rgba(255, 176, 32, 0.13);
+      --accent-line: rgba(255, 176, 32, 0.32);
+      --success: #3dffa0;         /* mint: result */
+      --success-dark: #06281c;
+      --danger: #fb7185;          /* rose: error / clear */
+      --line: rgba(255, 255, 255, 0.08);
+      --radius: 26px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body { height: 100%; }
+
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+        "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(1000px 700px at 50% 18%, #1c2331 0%, #0b0e14 58%, #06070a 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    /* Phone frame — only on wide screens (Mac preview). On the phone the
+       app is full-screen with no frame and no caption. */
+    .phone {
+      width: min(430px, 100vw);
+      height: 100dvh;
+      background:
+        radial-gradient(700px 420px at 50% -8%, rgba(255, 176, 32, 0.07), transparent 60%),
+        linear-gradient(180deg, var(--bg-2), var(--bg) 42%);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .preview-note { display: none; }
+
+    @media (min-width: 540px) {
+      body { padding: 26px 16px 14px; gap: 12px; }
+      .phone {
+        height: min(900px, calc(100dvh - 76px));
+        border-radius: 40px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        box-shadow:
+          0 40px 100px rgba(0, 0, 0, 0.65),
+          0 0 0 10px rgba(255, 255, 255, 0.03),
+          inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      }
+      .preview-note {
+        display: block;
+        margin: 0;
+        color: var(--faint);
+        font-size: 12px;
+        letter-spacing: 0.08em;
+        text-align: center;
+      }
+      .preview-note strong { color: var(--muted); font-weight: 650; }
+    }
+
+    .app {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding:
+        calc(18px + env(safe-area-inset-top, 0px))
+        20px
+        calc(20px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.26em;
+      text-transform: uppercase;
+    }
+
+    .brand { display: flex; align-items: center; gap: 9px; color: var(--text); }
+    .brand-mark {
+      width: 24px; height: 24px;
+      border-radius: 8px;
+      display: grid; place-items: center;
+      background: linear-gradient(160deg, var(--accent), var(--accent-2));
+      color: #231300;
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 0;
+      box-shadow: 0 4px 14px rgba(255, 176, 32, 0.35);
+    }
+
+    .mode-pill {
+      padding: 5px 10px 4px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--faint);
+      letter-spacing: 0.18em;
+      transition: color 0.3s ease, border-color 0.3s ease, background 0.3s ease;
+    }
+    .mode-pill.is-result {
+      color: var(--success);
+      border-color: rgba(61, 255, 160, 0.4);
+      background: rgba(61, 255, 160, 0.09);
+    }
+    .mode-pill.is-error {
+      color: var(--danger);
+      border-color: rgba(251, 113, 133, 0.4);
+      background: rgba(251, 113, 133, 0.09);
+    }
+
+    /* ---- Toolbar: Scientific and History toggles ---- */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-top: 14px;
+    }
+
+    .tool-btn {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.045);
+      color: var(--muted);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      padding: 8px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      user-select: none;
+      touch-action: manipulation;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease,
+        transform 0.12s ease;
+    }
+    .tool-btn:hover { background: rgba(255, 255, 255, 0.09); }
+    .tool-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .tool-btn.pressed { transform: scale(0.94); }
+    .tool-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-line);
+      color: var(--accent);
+    }
+
+    .history-badge {
+      min-width: 20px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 800;
+      text-align: center;
+    }
+    .tool-btn.active .history-badge { background: var(--accent); color: #231300; }
+
+    .tool-btn.small { padding: 6px 10px; font-size: 11px; }
+
+    .options-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 7px;
+      padding-top: 8px;
+    }
+    .options-row .spacer { flex: 1; }
+
+    .swatches {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 2px;
+    }
+    .swatch {
+      width: 20px; height: 20px;
+      padding: 0;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      background: var(--sw);
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .swatch:hover { transform: scale(1.18); }
+    .swatch:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    .swatch[aria-pressed="true"] { border-color: #fff; }
+
+    .toolbar .spacer { flex: 1; }
+    .deg-label {
+      color: var(--faint);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.2em;
+    }
+
+    /* Theme accents (swatches in the options row) */
+    html[data-theme="mint"] {
+      --accent: #3dffa0; --accent-2: #25d98c;
+      --accent-soft: rgba(61, 255, 160, 0.13); --accent-line: rgba(61, 255, 160, 0.35);
+    }
+    html[data-theme="sky"] {
+      --accent: #38bdf8; --accent-2: #818cf8;
+      --accent-soft: rgba(56, 189, 248, 0.13); --accent-line: rgba(56, 189, 248, 0.35);
+    }
+    html[data-theme="rose"] {
+      --accent: #fb7185; --accent-2: #f59e0b;
+      --accent-soft: rgba(251, 113, 133, 0.13); --accent-line: rgba(251, 113, 133, 0.35);
+    }
+
+    /* ---- Collapsible panels ---- */
+    .panel { display: none; padding-top: 12px; }
+    .panel.open { display: block; animation: panel-in 0.22s ease both; }
+    @keyframes panel-in {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .panel-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--faint);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      padding: 0 2px 8px;
+    }
+
+    .sci-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 7px;
+    }
+
+    .sci-key {
+      appearance: none;
+      height: 42px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: linear-gradient(180deg, #202633, #181e29);
+      color: var(--text);
+      font: inherit;
+      font-size: 14px;
+      font-weight: 650;
+      cursor: pointer;
+      user-select: none;
+      touch-action: manipulation;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      transition: transform 0.12s ease, background 0.18s ease;
+    }
+    .sci-key:hover { background: linear-gradient(180deg, #273042, #1e2534); }
+    .sci-key:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .sci-key.pressed { transform: scale(0.9); }
+
+    .history-panel-box {
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background: rgba(255, 255, 255, 0.03);
+      padding: 10px;
+    }
+
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 152px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .history-item {
+      appearance: none;
+      border: 1px solid transparent;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      font: inherit;
+      text-align: right;
+      padding: 8px 12px;
+      cursor: pointer;
+      user-select: none;
+      touch-action: manipulation;
+      transition: background 0.15s ease, transform 0.12s ease, border-color 0.15s ease;
+    }
+    .history-item:hover { background: rgba(255, 255, 255, 0.08); }
+    .history-item:active { transform: scale(0.98); }
+    .history-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    .history-expr {
+      display: block;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .history-result {
+      display: block;
+      color: var(--success);
+      font-size: 20px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      margin-top: 1px;
+    }
+
+    .history-empty {
+      color: var(--faint);
+      font-size: 13px;
+      text-align: center;
+      padding: 14px 8px;
+    }
+
+    .clear-history {
+      appearance: none;
+      border: none;
+      background: none;
+      color: var(--danger);
+      font: inherit;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      cursor: pointer;
+      padding: 4px 6px;
+    }
+    .clear-history:focus-visible { outline: 2px solid var(--danger); outline-offset: 2px; }
+
+    /* ---- Display ---- */
+    .display {
+      flex: 1;
+      min-height: 100px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: flex-end;
+      padding: 16px 4px 12px;
+      text-align: right;
+    }
+
+    .expression {
+      min-height: 30px;
+      font-size: clamp(16px, 4.4vw, 21px);
+      font-weight: 600;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+    .expression.done { color: var(--muted); }
+    .expression.err { color: var(--danger); }
+
+    .copy-hint {
+      min-height: 14px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--faint);
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+    .display.is-result .copy-hint { opacity: 0.75; }
+
+    .error-msg {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--danger);
+      padding-top: 2px;
+    }
+    .error-msg:empty { display: none; }
+
+    .value {
+      font-size: 84px;
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      transition: color 0.35s ease, text-shadow 0.35s ease;
+      white-space: nowrap;
+    }
+    .value .ch { display: inline-block; }
+    .value[data-len="8"], .value[data-len="9"] { font-size: 72px; }
+    .value[data-len="10"], .value[data-len="11"], .value[data-len="12"] { font-size: 58px; }
+    .value[data-len="13"], .value[data-len="14"], .value[data-len="15"] { font-size: 46px; }
+    .value[data-len="16"], .value[data-len="17"], .value[data-len="18"] { font-size: 37px; }
+    .value[data-len="19"], .value[data-len="20"], .value[data-len="21"],
+    .value[data-len="22"], .value[data-len="23"], .value[data-len="24"] { font-size: 31px; }
+
+    /* The result moment: number turns mint green and glows */
+    .display.is-result .value {
+      color: var(--success);
+      text-shadow: 0 0 34px rgba(61, 255, 160, 0.45), 0 0 8px rgba(61, 255, 160, 0.35);
+    }
+    .display.is-error .value {
+      color: var(--danger);
+      text-shadow: 0 0 26px rgba(251, 113, 133, 0.4);
+      font-size: 56px;
+    }
+
+    .value .ch.pop-in { animation: pop-in 0.22s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+    .value .ch.result-in { animation: result-in 0.45s cubic-bezier(0.2, 1.2, 0.35, 1) both; }
+    .display.shake { animation: shake 0.4s ease both; }
+
+    @keyframes pop-in {
+      from { opacity: 0; transform: translateY(16px) scale(0.55); }
+      60%  { opacity: 1; transform: translateY(-2px) scale(1.1); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes result-in {
+      from { opacity: 0; transform: translateY(20px) scale(0.8); filter: blur(2px); }
+      to   { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-11px); }
+      40% { transform: translateX(10px); }
+      60% { transform: translateX(-7px); }
+      80% { transform: translateX(5px); }
+    }
+
+    /* ---- Keypad ---- */
+    .keypad {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      grid-auto-rows: minmax(0, 1fr);
+      gap: clamp(9px, 2.6vw, 14px);
+      flex: 1.15;
+      min-height: 0;
+      padding-top: 6px;
+    }
+
+    .key {
+      appearance: none;
+      min-height: 0;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: linear-gradient(180deg, var(--key-2), var(--key));
+      color: var(--text);
+      font: inherit;
+      font-size: clamp(24px, 6.4vw, 32px);
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+      user-select: none;
+      touch-action: manipulation;
+      display: grid;
+      place-items: center;
+      box-shadow:
+        0 6px 16px rgba(0, 0, 0, 0.35),
+        inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      transition: transform 0.12s ease, background 0.18s ease, color 0.18s ease,
+        border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .key:hover { background: linear-gradient(180deg, #283141, #212936); }
+    .key:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .key.pressed {
+      transform: scale(0.9);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+
+    .key.fn {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--muted);
+      font-size: clamp(19px, 5vw, 24px);
+    }
+    .key.fn.clear { color: var(--danger); font-weight: 800; }
+
+    .key.op {
+      background: var(--accent-soft);
+      border-color: var(--accent-line);
+      color: var(--accent);
+      font-weight: 750;
+    }
+    .key.op.active-op {
+      background: var(--accent);
+      color: #231300;
+      box-shadow: 0 0 22px rgba(255, 176, 32, 0.45);
+    }
+
+    .key.equals {
+      background: linear-gradient(160deg, #6bffc0, var(--success) 55%, #25d98c);
+      border-color: rgba(61, 255, 160, 0.55);
+      color: var(--success-dark);
+      font-weight: 900;
+      box-shadow:
+        0 8px 26px rgba(61, 255, 160, 0.28),
+        inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    }
+    .key.equals.pressed { box-shadow: 0 2px 10px rgba(61, 255, 160, 0.3); }
+
+    .hint {
+      text-align: center;
+      color: var(--faint);
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      padding-top: 12px;
+      margin: 0;
+    }
+    @media (max-width: 539px) { .hint { display: none; } }
+
+    /* While a panel is open, shrink display and gaps so every key stays reachable */
+    .app.panel-open .display { min-height: 82px; padding-top: 10px; padding-bottom: 8px; }
+    .app.panel-open .expression { min-height: 24px; }
+    .app.panel-open .value { font-size: 54px; }
+    .app.panel-open .keypad { gap: 8px; }
+    .app.panel-open .hint { display: none; }
+
+    /* ---- Memory + ANS row ---- */
+    .memory-row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      padding: 2px 0 8px;
+    }
+    .memory-row button {
+      appearance: none;
+      border: none;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      padding: 7px 0;
+      cursor: pointer;
+      user-select: none;
+      touch-action: manipulation;
+      transition: background 0.15s ease, opacity 0.2s ease, transform 0.12s ease;
+    }
+    .memory-row button:hover { background: rgba(255, 255, 255, 0.055); }
+    .memory-row button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .memory-row button.pressed { transform: scale(0.93); }
+    .memory-row button.dim { opacity: 0.32; }
+    .memory-row button.ans { color: var(--accent); }
+
+    /* ---- Toast message ---- */
+    .toast {
+      position: absolute;
+      left: 50%;
+      bottom: 104px;
+      transform: translate(-50%, 8px);
+      max-width: 86%;
+      padding: 9px 16px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: rgba(20, 26, 36, 0.94);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 650;
+      text-align: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 30;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    .sr-only {
+      position: absolute; width: 1px; height: 1px;
+      overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;
+    }
+
+    /* ---- Landscape layout (class is set by JS: media query or button) ---- */
+    .phone.landscape {
+      width: 100vw;
+      height: 100dvh;
+      border: none;
+      border-radius: 0;
+      box-shadow: none;
+    }
+    body:has(.phone.landscape) { padding: 0; }
+    .phone.landscape ~ .preview-note { display: none; }
+
+    /* Forced landscape preview on the Mac keeps the phone frame look */
+    body.force-landscape .phone.landscape {
+      width: min(920px, 100vw);
+      height: min(440px, calc(100dvh - 76px));
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 40px;
+      box-shadow:
+        0 40px 100px rgba(0, 0, 0, 0.65),
+        0 0 0 10px rgba(255, 255, 255, 0.03),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    body.force-landscape { padding: 26px 16px 14px; }
+    body.force-landscape .preview-note { display: block; }
+
+    .app.landscape {
+      display: grid;
+      grid-template-columns: minmax(270px, 42%) 1fr;
+      grid-template-rows: auto auto auto 1fr auto;
+      column-gap: 18px;
+      padding:
+        calc(12px + env(safe-area-inset-top, 0px))
+        16px
+        calc(12px + env(safe-area-inset-bottom, 0px));
+    }
+    .app.landscape .topbar { grid-column: 1; grid-row: 1; }
+    .app.landscape .toolbar { grid-column: 1; grid-row: 2; padding-top: 8px; }
+    .app.landscape .options-row { grid-column: 1; grid-row: 3; }
+    .app.landscape #sci-panel {
+      grid-column: 2;
+      grid-row: 1 / span 3;
+      display: block;
+      padding-top: 2px;
+    }
+    .app.landscape #sci-panel .panel-label { display: none; }
+    .app.landscape #history-panel {
+      grid-column: 1;
+      grid-row: 4 / span 2;
+      align-self: start;
+      z-index: 5;
+    }
+    .app.landscape .display {
+      grid-column: 1;
+      grid-row: 4;
+      min-height: 0;
+      padding: 4px;
+    }
+    .app.landscape .memory-row { grid-column: 1; grid-row: 5; padding-bottom: 0; }
+    .app.landscape .keypad { grid-column: 2; grid-row: 4 / span 2; padding-top: 4px; }
+    .app.landscape .hint { display: none; }
+    .app.landscape .value { font-size: 54px; }
+    .app.landscape .display.is-error .value { font-size: 40px; }
+    .app.landscape .sci-key { height: 36px; }
+    .app.landscape .toast { bottom: 14px; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .value .ch.pop-in, .value .ch.result-in, .display.shake,
+      .panel.open { animation: none; }
+      .key, .sci-key { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="phone">
+    <main class="app">
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark">÷</span><span>Calculator</span></div>
+        <span class="mode-pill" id="mode-pill">Ready</span>
+      </header>
+
+      <div class="toolbar">
+        <button type="button" class="tool-btn" id="btn-sci" aria-expanded="false" aria-controls="sci-panel">
+          ƒx&nbsp; Scientific
+        </button>
+        <button type="button" class="tool-btn" id="btn-history" aria-expanded="false" aria-controls="history-panel">
+          History <span class="history-badge" id="history-badge">0</span>
+        </button>
+        <span class="spacer"></span>
+        <button type="button" class="tool-btn small" id="btn-angle" aria-label="Toggle between degrees and radians">DEG</button>
+      </div>
+
+      <div class="options-row" aria-label="Options">
+        <div class="swatches" role="group" aria-label="Theme color">
+          <button type="button" class="swatch" data-theme="amber" style="--sw:#ffb020" aria-pressed="true" aria-label="Amber theme"></button>
+          <button type="button" class="swatch" data-theme="mint" style="--sw:#3dffa0" aria-pressed="false" aria-label="Mint theme"></button>
+          <button type="button" class="swatch" data-theme="sky" style="--sw:#38bdf8" aria-pressed="false" aria-label="Sky theme"></button>
+          <button type="button" class="swatch" data-theme="rose" style="--sw:#fb7185" aria-pressed="false" aria-label="Rose theme"></button>
+        </div>
+        <span class="spacer"></span>
+        <button type="button" class="tool-btn small" id="btn-sound" aria-pressed="true">♪ Sound on</button>
+        <button type="button" class="tool-btn small" id="btn-vibrate" aria-pressed="true">≋ Vibrate on</button>
+        <button type="button" class="tool-btn small" id="btn-landscape" aria-pressed="false">▭ Landscape</button>
+      </div>
+
+      <section class="panel" id="sci-panel" aria-label="Scientific buttons">
+        <div class="panel-label"><span>Scientific</span><span id="trig-label">Trig in degrees</span></div>
+        <div class="sci-grid">
+          <button type="button" class="sci-key" data-sci="lparen" aria-label="Open parenthesis">(</button>
+          <button type="button" class="sci-key" data-sci="rparen" aria-label="Close parenthesis">)</button>
+          <button type="button" class="sci-key" data-sci="pi" aria-label="Pi">π</button>
+          <button type="button" class="sci-key" data-sci="euler" aria-label="Euler number e">e</button>
+          <button type="button" class="sci-key" data-sci="sqrt" aria-label="Square root">√</button>
+          <button type="button" class="sci-key" data-sci="square" aria-label="Square">x²</button>
+          <button type="button" class="sci-key" data-sci="power" aria-label="Power">xʸ</button>
+
+          <button type="button" class="sci-key" data-sci="reciprocal" aria-label="Reciprocal">1/x</button>
+          <button type="button" class="sci-key" data-sci="sin" aria-label="Sine in degrees">sin</button>
+          <button type="button" class="sci-key" data-sci="cos" aria-label="Cosine in degrees">cos</button>
+          <button type="button" class="sci-key" data-sci="tan" aria-label="Tangent in degrees">tan</button>
+          <button type="button" class="sci-key" data-sci="log" aria-label="Logarithm base 10">log</button>
+          <button type="button" class="sci-key" data-sci="ln" aria-label="Natural logarithm">ln</button>
+          <button type="button" class="sci-key" data-sci="factorial" aria-label="Factorial">x!</button>
+        </div>
+      </section>
+
+      <section class="panel" id="history-panel" aria-label="History, last 10 operations">
+        <div class="history-panel-box">
+          <div class="panel-label">
+            <span>Last operations</span>
+            <button type="button" class="clear-history" id="btn-clear-history">Clear</button>
+          </div>
+          <div class="history-list" id="history-list"></div>
+        </div>
+      </section>
+
+      <section class="display" id="display" aria-label="Calculator display. Tap the number to copy it." title="Tap to copy the result">
+        <div class="copy-hint">Tap number to copy</div>
+        <div class="expression" id="expression"></div>
+        <div class="value" id="value" data-len="1">0</div>
+        <div class="error-msg" id="error-msg"></div>
+        <p class="sr-only" role="status" id="sr-status"></p>
+      </section>
+
+      <div class="memory-row" aria-label="Memory and answer">
+        <button type="button" data-mem="mc" title="Memory clear">MC</button>
+        <button type="button" data-mem="mr" title="Memory recall">MR</button>
+        <button type="button" data-mem="plus" title="Add displayed number to memory">M+</button>
+        <button type="button" data-mem="minus" title="Subtract displayed number from memory">M−</button>
+        <button type="button" class="ans" data-mem="ans" title="Insert last answer">ANS</button>
+      </div>
+
+      <section class="keypad" aria-label="Calculator keys">
+        <button type="button" class="key fn clear" data-action="clear" aria-label="Clear all">AC</button>
+        <button type="button" class="key fn" data-action="backspace" aria-label="Delete last digit">⌫</button>
+        <button type="button" class="key fn" data-action="percent" aria-label="Percent">%</button>
+        <button type="button" class="key op" data-action="operator" data-op="÷" aria-label="Divide">÷</button>
+
+        <button type="button" class="key" data-input="7">7</button>
+        <button type="button" class="key" data-input="8">8</button>
+        <button type="button" class="key" data-input="9">9</button>
+        <button type="button" class="key op" data-action="operator" data-op="×" aria-label="Multiply">×</button>
+
+        <button type="button" class="key" data-input="4">4</button>
+        <button type="button" class="key" data-input="5">5</button>
+        <button type="button" class="key" data-input="6">6</button>
+        <button type="button" class="key op" data-action="operator" data-op="−" aria-label="Minus">−</button>
+
+        <button type="button" class="key" data-input="1">1</button>
+        <button type="button" class="key" data-input="2">2</button>
+        <button type="button" class="key" data-input="3">3</button>
+        <button type="button" class="key op" data-action="operator" data-op="+" aria-label="Plus">+</button>
+
+        <button type="button" class="key" data-action="toggle-sign" aria-label="Change sign">±</button>
+        <button type="button" class="key" data-input="0">0</button>
+        <button type="button" class="key" data-action="dot" aria-label="Decimal point">.</button>
+        <button type="button" class="key equals" data-action="equals" aria-label="Equals">=</button>
+      </section>
+
+      <p class="hint">Mac preview — keyboard: numbers, + − * / ^ %, ( ), Enter for =, Backspace, Esc clear, S scientific, H history</p>
+    </main>
+    <div class="toast" id="toast" role="status"></div>
+  </div>
+  <p class="preview-note"><strong>Mac preview only</strong> · No APK built yet · same page will become the Android app</p>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var displayEl = document.getElementById("display");
+      var valueEl = document.getElementById("value");
+      var exprEl = document.getElementById("expression");
+      var pillEl = document.getElementById("mode-pill");
+      var srEl = document.getElementById("sr-status");
+      var opButtons = Array.prototype.slice.call(document.querySelectorAll('[data-op]'));
+      var errorMsgEl = document.getElementById("error-msg");
+      var toastEl = document.getElementById("toast");
+      var memButtons = Array.prototype.slice.call(document.querySelectorAll('[data-mem]'));
+
+      var btnSci = document.getElementById("btn-sci");
+      var btnHistory = document.getElementById("btn-history");
+      var sciPanel = document.getElementById("sci-panel");
+      var historyPanel = document.getElementById("history-panel");
+      var historyListEl = document.getElementById("history-list");
+      var historyBadgeEl = document.getElementById("history-badge");
+      var btnClearHistory = document.getElementById("btn-clear-history");
+      var btnAngle = document.getElementById("btn-angle");
+      var btnSound = document.getElementById("btn-sound");
+      var btnVibrate = document.getElementById("btn-vibrate");
+      var btnLandscape = document.getElementById("btn-landscape");
+      var trigLabel = document.getElementById("trig-label");
+      var phoneEl = document.querySelector(".phone");
+      var swatchButtons = Array.prototype.slice.call(document.querySelectorAll(".swatch"));
+      var forcedLandscape = false;
+
+      var HISTORY_KEY = "calculator-history-v1";
+      var MAX_HISTORY = 10;
+
+      // Calculator state: committed tokens plus the number being typed.
+      // Token: { t: "num", v: number } | { t: "op", v: "+" } | { t: "lp" } | { t: "rp" }
+      var committed = [];
+      var entry = null;       // string while typing, e.g. "12.5" or "-0"
+      var evaluated = false;  // last action was =
+      var error = false;
+      var lastExpression = "";
+      var history = loadHistory();
+
+      var SETTINGS_KEY = "calculator-settings-v1";
+      var settings = loadSettings();
+      var lastAnswer = history.length ? parseFloat(history[0].result.replace(/,/g, "")) : null;
+      if (lastAnswer !== null && !isFinite(lastAnswer)) lastAnswer = null;
+      var errorMessage = "";
+      var toastTimer = null;
+
+      function loadSettings() {
+        var defaults = { sound: true, vibrate: true, angle: "DEG", theme: "amber", memory: null };
+        try {
+          var raw = window.localStorage.getItem(SETTINGS_KEY);
+          if (!raw) return defaults;
+          var p = JSON.parse(raw);
+          if (p && typeof p === "object") {
+            if (typeof p.sound === "boolean") defaults.sound = p.sound;
+            if (typeof p.vibrate === "boolean") defaults.vibrate = p.vibrate;
+            if (p.angle === "RAD") defaults.angle = "RAD";
+            if (p.theme === "mint" || p.theme === "sky" || p.theme === "rose" || p.theme === "amber") {
+              defaults.theme = p.theme;
+            }
+            if (typeof p.memory === "string" && p.memory !== "") defaults.memory = p.memory;
+          }
+        } catch (e) { /* keep defaults */ }
+        return defaults;
+      }
+
+      function saveSettings() {
+        try {
+          window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+        } catch (e) { /* settings last this session only */ }
+      }
+
+      /* ---------- history storage ---------- */
+
+      function loadHistory() {
+        try {
+          var raw = window.localStorage.getItem(HISTORY_KEY);
+          if (!raw) return [];
+          var parsed = JSON.parse(raw);
+          if (!Array.isArray(parsed)) return [];
+          return parsed.filter(function (h) {
+            return h && typeof h.expression === "string" && typeof h.result === "string";
+          }).slice(0, MAX_HISTORY);
+        } catch (e) {
+          return [];
+        }
+      }
+
+      function saveHistory() {
+        try {
+          window.localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+        } catch (e) { /* storage unavailable: history lasts this session only */ }
+      }
+
+      function addToHistory(expression, result) {
+        history.unshift({ expression: expression, result: result });
+        history = history.slice(0, MAX_HISTORY);
+        saveHistory();
+        renderHistory();
+      }
+
+      function renderHistory() {
+        historyBadgeEl.textContent = String(history.length);
+        historyListEl.innerHTML = "";
+
+        if (history.length === 0) {
+          var empty = document.createElement("div");
+          empty.className = "history-empty";
+          empty.textContent = "No operations yet. Press = and the operation will appear here.";
+          historyListEl.appendChild(empty);
+          return;
+        }
+
+        history.forEach(function (item, index) {
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "history-item";
+          btn.setAttribute("aria-label", "Use result " + item.result + " from " + item.expression);
+          var exprSpan = document.createElement("span");
+          exprSpan.className = "history-expr";
+          exprSpan.textContent = item.expression;
+          var resultSpan = document.createElement("span");
+          resultSpan.className = "history-result";
+          resultSpan.textContent = item.result;
+          btn.appendChild(exprSpan);
+          btn.appendChild(resultSpan);
+          btn.addEventListener("click", function () { useHistory(index); });
+          historyListEl.appendChild(btn);
+        });
+      }
+
+      function useHistory(index) {
+        var item = history[index];
+        if (!item) return;
+        committed = [];
+        error = false;
+        entry = item.result.replace(/,/g, "");
+        lastAnswer = parseFloat(entry);
+        evaluated = true;
+        lastExpression = item.expression;
+        render({ result: true });
+      }
+
+      /* ---------- number formatting ---------- */
+
+      function trimNumber(n) {
+        if (!isFinite(n)) return "Error";
+        return String(parseFloat(n.toPrecision(10)));
+      }
+
+      function groupInt(intPart) {
+        var sign = "";
+        if (intPart.charAt(0) === "-") { sign = "-"; intPart = intPart.slice(1); }
+        var out = "";
+        while (intPart.length > 3) {
+          out = "," + intPart.slice(-3) + out;
+          intPart = intPart.slice(0, -3);
+        }
+        return sign + intPart + out;
+      }
+
+      function formatEntry(raw) {
+        if (raw.indexOf("e") !== -1 || raw.indexOf("E") !== -1) {
+          return trimNumber(parseFloat(raw));
+        }
+        var dot = raw.indexOf(".");
+        if (dot === -1) return groupInt(raw);
+        return groupInt(raw.slice(0, dot)) + "." + raw.slice(dot + 1);
+      }
+
+      function formatNumber(n) {
+        if (!isFinite(n)) return "Error";
+        return formatEntry(trimNumber(n));
+      }
+
+      function digitCount(s) {
+        return s.replace(/[^0-9]/g, "").length;
+      }
+
+      /* ---------- expression helpers ---------- */
+
+      function numToken(v) { return { t: "num", v: v }; }
+      function opToken(v) { return { t: "op", v: v }; }
+
+      function lastToken() {
+        return committed.length ? committed[committed.length - 1] : null;
+      }
+
+      function displayedValue() {
+        if (entry !== null) return parseFloat(entry);
+        for (var i = committed.length - 1; i >= 0; i--) {
+          if (committed[i].t === "num") return committed[i].v;
+        }
+        return 0;
+      }
+
+      function formatTokens(tokens) {
+        return tokens.map(function (tk) {
+          if (tk.t === "num") return formatNumber(tk.v);
+          if (tk.t === "op") return tk.v === "^" ? "^" : tk.v;
+          if (tk.t === "lp") return "(";
+          return ")";
+        }).join(" ");
+      }
+
+      function currentExpression() {
+        if (error) return lastExpression;
+        if (evaluated) return lastExpression;
+        var parts = [];
+        if (committed.length) parts.push(formatTokens(committed));
+        if (entry !== null) parts.push(formatEntry(entry));
+        return parts.join(" ");
+      }
+
+      function activeOperator() {
+        if (evaluated || error || entry !== null) return null;
+        var last = lastToken();
+        return last && last.t === "op" ? last.v : null;
+      }
+
+      /* ---------- expression evaluation ---------- */
+
+      function evaluate(tokens) {
+        // Drop unmatched ")" and add implicit × (e.g. 2(3), (2)(3), 2π)
+        var clean = [];
+        var balance = 0;
+        tokens.forEach(function (tk) {
+          if (tk.t === "rp") {
+            if (balance === 0) return;
+            balance--;
+          }
+          if (tk.t === "lp") balance++;
+          var prev = clean[clean.length - 1];
+          if (prev && (prev.t === "num" || prev.t === "rp") &&
+              (tk.t === "num" || tk.t === "lp")) {
+            clean.push(opToken("×"));
+          }
+          clean.push(tk);
+        });
+        while (balance > 0) { clean.push({ t: "rp" }); balance--; }
+
+        var pos = 0;
+
+        function peek() { return clean[pos] || null; }
+        function next() { return clean[pos++] || null; }
+
+        function parseExpr() {
+          var value = parseTerm();
+          var tk;
+          while ((tk = peek()) && tk.t === "op" && (tk.v === "+" || tk.v === "−")) {
+            next();
+            var rhs = parseTerm();
+            value = tk.v === "+" ? value + rhs : value - rhs;
+          }
+          return value;
+        }
+
+        function parseTerm() {
+          var value = parsePower();
+          var tk;
+          while ((tk = peek()) && tk.t === "op" && (tk.v === "×" || tk.v === "÷")) {
+            next();
+            var rhs = parsePower();
+            if (tk.v === "×") {
+              value = value * rhs;
+            } else {
+              if (rhs === 0) throw new Error("divide by zero");
+              value = value / rhs;
+            }
+          }
+          return value;
+        }
+
+        function parsePower() {
+          var base = parseFactor();
+          var tk = peek();
+          if (tk && tk.t === "op" && tk.v === "^") {
+            next();
+            return Math.pow(base, parsePower()); // right associative
+          }
+          return base;
+        }
+
+        function parseFactor() {
+          var tk = next();
+          if (!tk) throw new Error("unexpected end");
+          if (tk.t === "num") return tk.v;
+          if (tk.t === "lp") {
+            var value = parseExpr();
+            var close = next();
+            if (!close || close.t !== "rp") throw new Error("missing )");
+            return value;
+          }
+          if (tk.t === "op" && tk.v === "−") return -parseFactor();
+          if (tk.t === "op" && tk.v === "+") return parseFactor();
+          throw new Error("unexpected token");
+        }
+
+        var result = parseExpr();
+        if (pos !== clean.length) throw new Error("trailing tokens");
+        return result;
+      }
+
+      /* ---------- toast, sound, vibration ---------- */
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 1500);
+      }
+
+      var audioCtx = null;
+
+      function tone(freq, delay, dur, type, vol) {
+        var start = audioCtx.currentTime + delay;
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        osc.type = type || "triangle";
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(vol || 0.05, start + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(start);
+        osc.stop(start + dur + 0.03);
+      }
+
+      function sfx(kind) {
+        if (settings.sound) {
+          try {
+            if (!audioCtx) {
+              var Ctx = window.AudioContext || window.webkitAudioContext;
+              if (Ctx) audioCtx = new Ctx();
+            }
+            if (audioCtx) {
+              if (audioCtx.state === "suspended") audioCtx.resume();
+              if (kind === "digit") tone(720, 0, 0.07, "triangle", 0.045);
+              else if (kind === "back") tone(520, 0, 0.05, "triangle", 0.04);
+              else if (kind === "operator") tone(480, 0, 0.08, "triangle", 0.05);
+              else if (kind === "clear") tone(330, 0, 0.09, "triangle", 0.05);
+              else if (kind === "memory") { tone(560, 0, 0.07, "triangle", 0.05); tone(840, 0.06, 0.09, "triangle", 0.05); }
+              else if (kind === "copy") { tone(990, 0, 0.06, "sine", 0.06); tone(1320, 0.05, 0.08, "sine", 0.06); }
+              else if (kind === "equals-ok") { tone(880, 0, 0.1, "triangle", 0.055); tone(1174, 0.07, 0.14, "triangle", 0.055); }
+              else if (kind === "equals-bad") { tone(220, 0, 0.16, "sawtooth", 0.06); tone(185, 0.1, 0.18, "sawtooth", 0.06); }
+            }
+          } catch (e) { /* sound is optional */ }
+        }
+        if (settings.vibrate) {
+          try {
+            /* Waveform pattern (off, on, off, on...); leading 0 = start now.
+               Works both as an Android VibrationEffect waveform and, as a
+               fallback, as a navigator.vibrate pattern. */
+            var pattern = null;
+            if (kind === "equals-ok") pattern = [0, 25, 50, 25];
+            else if (kind === "equals-bad") pattern = [0, 70, 40, 70];
+            else if (kind === "operator") pattern = [0, 15];
+            else if (kind === "digit" || kind === "memory" || kind === "copy") pattern = [0, 10];
+            if (pattern) {
+              if (window.AndroidVibrate && typeof window.AndroidVibrate.vibrate === "function") {
+                window.AndroidVibrate.vibrate(pattern);
+              } else if (navigator.vibrate) {
+                navigator.vibrate(pattern);
+              }
+            }
+          } catch (e) { /* vibration is optional */ }
+        }
+      }
+
+      /* ---------- rendering ---------- */
+
+      function render(opts) {
+        opts = opts || {};
+        var text = error ? "Error" : (entry !== null ? formatEntry(entry) : formatNumber(displayedValue()));
+
+        valueEl.innerHTML = "";
+        for (var i = 0; i < text.length; i++) {
+          var span = document.createElement("span");
+          span.className = "ch";
+          span.textContent = text.charAt(i);
+          if (opts.animateLast && i === text.length - 1 && !error) {
+            span.className += " pop-in";
+          }
+          if (opts.result && !error) {
+            span.className += " result-in";
+            span.style.animationDelay = (i * 35) + "ms";
+          }
+          valueEl.appendChild(span);
+        }
+        valueEl.dataset.len = String(text.length);
+
+        exprEl.textContent = currentExpression();
+        exprEl.className = "expression" +
+          (error ? " err" : (evaluated ? " done" : ""));
+
+        displayEl.classList.toggle("is-result", evaluated && !error);
+        displayEl.classList.toggle("is-error", error);
+
+        pillEl.className = "mode-pill" +
+          (error ? " is-error" : (evaluated ? " is-result" : ""));
+        pillEl.textContent = error ? "Error" : (evaluated ? "Result" : "Ready");
+
+        var activeOp = activeOperator();
+        opButtons.forEach(function (btn) {
+          btn.classList.toggle("active-op", btn.dataset.op === activeOp);
+        });
+
+        srEl.textContent = exprEl.textContent + " " + text;
+        errorMsgEl.textContent = error ? errorMessage : "";
+        syncMemoryUI();
+      }
+
+      /* ---------- state changes ---------- */
+
+      function startFresh() {
+        committed = [];
+        entry = null;
+        evaluated = false;
+        error = false;
+        lastExpression = "";
+        errorMessage = "";
+      }
+
+      function commitEntry() {
+        if (entry !== null) {
+          committed.push(numToken(parseFloat(entry)));
+          entry = null;
+        }
+      }
+
+      function setError(expression, message) {
+        error = true;
+        lastExpression = expression;
+        errorMessage = message || "Check the expression";
+        sfx("equals-bad");
+        render();
+        displayEl.classList.remove("shake");
+        void displayEl.offsetHeight; // restart shake animation
+        displayEl.classList.add("shake");
+      }
+
+      function inputDigit(d) {
+        if (error || evaluated) startFresh();
+        sfx("digit");
+        if (entry === null) {
+          entry = d;
+        } else if (entry === "0") {
+          entry = d;
+        } else if (entry === "-0") {
+          entry = "-" + d;
+        } else if (digitCount(entry) < 12) {
+          entry += d;
+        }
+        render({ animateLast: true });
+      }
+
+      function inputDot() {
+        if (error || evaluated) startFresh();
+        sfx("digit");
+        if (entry === null) {
+          entry = "0.";
+        } else if (entry.indexOf(".") === -1 && entry.indexOf("e") === -1) {
+          entry += ".";
+        }
+        render({ animateLast: true });
+      }
+
+      function clearAll() {
+        startFresh();
+        sfx("clear");
+        render({ animateLast: true });
+      }
+
+      function backspace() {
+        if (error || evaluated) { clearAll(); return; }
+        if (entry !== null) {
+          entry = entry.slice(0, -1);
+          if (entry === "" || entry === "-") entry = null;
+        } else if (committed.length) {
+          var popped = committed.pop();
+          if (popped.t === "num") entry = trimNumber(popped.v);
+        }
+        sfx("back");
+        render();
+      }
+
+      function toggleSign() {
+        if (error) return;
+        sfx("digit");
+        if (entry !== null) {
+          entry = entry.charAt(0) === "-" ? entry.slice(1) : "-" + entry;
+        } else {
+          entry = "-0";
+        }
+        if (evaluated) { evaluated = false; committed = []; lastExpression = ""; }
+        render({ animateLast: true });
+      }
+
+      function applyUnary(label, fn, friendly) {
+        if (error) return;
+        var v = displayedValue();
+        var r = fn(v);
+        if (typeof r !== "number" || !isFinite(r)) {
+          var msg = typeof friendly === "function" ? friendly(v) : (friendly || "Check the expression");
+          setError(label + "(" + formatNumber(v) + ") =", msg);
+          return;
+        }
+        if (evaluated) { committed = []; lastExpression = ""; evaluated = false; }
+        entry = trimNumber(r);
+        sfx("digit");
+        render({ animateLast: true });
+      }
+
+      function percent() {
+        applyUnary("%", function (v) { return v / 100; }, "Percent needs a number");
+      }
+
+      function factorial(v) {
+        if (v < 0 || v > 170 || Math.floor(v) !== v) return NaN;
+        var r = 1;
+        for (var i = 2; i <= v; i++) r *= i;
+        return r;
+      }
+
+      function scientific(name) {
+        var rad = settings.angle === "DEG" ? Math.PI / 180 : 1; // trig mode: DEG or RAD
+        switch (name) {
+          case "lparen":
+            if (error || evaluated) startFresh();
+            commitEntry();
+            committed.push({ t: "lp" });
+            sfx("back");
+            render();
+            break;
+          case "rparen":
+            if (error || evaluated) return;
+            if (entry !== null) commitEntry();
+            var opens = 0, closes = 0;
+            committed.forEach(function (tk) {
+              if (tk.t === "lp") opens++;
+              if (tk.t === "rp") closes++;
+            });
+            if (opens > closes) committed.push({ t: "rp" });
+            sfx("back");
+            render();
+            break;
+          case "pi":
+            pressConstant(Math.PI);
+            break;
+          case "euler":
+            pressConstant(Math.E);
+            break;
+          case "sqrt":
+            applyUnary("√", function (v) { return v < 0 ? NaN : Math.sqrt(v); }, "√ needs a number 0 or more");
+            break;
+          case "square":
+            applyUnary("x²", function (v) { return v * v; });
+            break;
+          case "power":
+            chooseOperator("^");
+            break;
+          case "reciprocal":
+            applyUnary("1/x", function (v) { return v === 0 ? NaN : 1 / v; }, "1/x needs a number except 0");
+            break;
+          case "sin":
+            applyUnary("sin", function (v) { return Math.sin(v * rad); });
+            break;
+          case "cos":
+            applyUnary("cos", function (v) { return Math.cos(v * rad); });
+            break;
+          case "tan":
+            applyUnary("tan", function (v) { return Math.tan(v * rad); });
+            break;
+          case "log":
+            applyUnary("log", function (v) { return v <= 0 ? NaN : Math.log10(v); }, "log needs a number more than 0");
+            break;
+          case "ln":
+            applyUnary("ln", function (v) { return v <= 0 ? NaN : Math.log(v); }, "ln needs a number more than 0");
+            break;
+          case "factorial":
+            applyUnary("x!", factorial, function (v) {
+              if (v < 0) return "x! needs a number 0 or more";
+              if (v > 170) return "x! is too big";
+              return "x! needs a whole number";
+            });
+            break;
+        }
+      }
+
+      function pressConstant(v) {
+        if (error || evaluated) startFresh();
+        if (entry !== null && entry !== "0" && entry !== "-0") commitEntry();
+        entry = trimNumber(v);
+        sfx("digit");
+        render({ animateLast: true });
+      }
+
+      function chooseOperator(op) {
+        if (error) return;
+        sfx("operator");
+
+        if (evaluated) {
+          committed = [numToken(displayedValue())];
+          entry = null;
+          evaluated = false;
+          lastExpression = "";
+        } else {
+          commitEntry();
+        }
+
+        var last = lastToken();
+
+        if (!last) {
+          if (op === "−") { entry = "-0"; render({ animateLast: true }); return; }
+          committed.push(numToken(0));
+        } else if (last.t === "op") {
+          if (op === "−") { entry = "-0"; render({ animateLast: true }); return; }
+          last.v = op;
+          render();
+          return;
+        } else if (last.t === "lp") {
+          if (op === "−") { entry = "-0"; render({ animateLast: true }); return; }
+          return; // an operator cannot follow "("
+        }
+
+        committed.push(opToken(op));
+        render();
+      }
+
+      function equals() {
+        if (error) return;
+
+        if (evaluated || (committed.length === 0 && entry === null)) {
+          render({ result: true });
+          return;
+        }
+
+        var tokens = committed.slice();
+        if (entry !== null) tokens.push(numToken(parseFloat(entry)));
+
+        var hasOperation = tokens.some(function (tk) { return tk.t === "op"; });
+
+        // A bare number: "=" just confirms it, and it is not saved to history.
+        if (!hasOperation && tokens.length === 1 && tokens[0].t === "num") {
+          lastExpression = formatTokens(tokens) + " =";
+          entry = trimNumber(tokens[0].v);
+          lastAnswer = tokens[0].v;
+          committed = [];
+          evaluated = true;
+          sfx("equals-ok");
+          render({ result: true });
+          return;
+        }
+
+        // "5 + =" behaves like "5 + 5 =", as on many calculators
+        var last = tokens[tokens.length - 1];
+        if (last && last.t === "op") tokens.push(numToken(displayedValue()));
+
+        var exprText = formatTokens(tokens) + " =";
+        var result;
+        try {
+          result = evaluate(tokens);
+        } catch (e) {
+          var friendly = e && e.message === "divide by zero" ? "Can't divide by zero" : "Check the expression";
+          setError(exprText, friendly);
+          return;
+        }
+        if (!isFinite(result)) {
+          setError(exprText, "Result is too big");
+          return;
+        }
+
+        entry = trimNumber(result);
+        lastAnswer = result;
+        committed = [];
+        evaluated = true;
+        lastExpression = exprText;
+        sfx("equals-ok");
+        render({ result: true });
+        if (hasOperation) addToHistory(exprText, formatNumber(result));
+      }
+
+      /* ---------- copy result on tap ---------- */
+
+      function copyTextLegacy(text) {
+        try {
+          var ta = document.createElement("textarea");
+          ta.value = text;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          var ok = document.execCommand("copy");
+          document.body.removeChild(ta);
+          return ok;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function copyText(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          return navigator.clipboard.writeText(text)
+            .then(function () { return true; })
+            .catch(function () { return copyTextLegacy(text); });
+        }
+        return Promise.resolve(copyTextLegacy(text));
+      }
+
+      function copyCurrentValue() {
+        if (error) {
+          showToast("Nothing to copy");
+          sfx("back");
+          return;
+        }
+        var raw = entry !== null ? entry : trimNumber(displayedValue());
+        if (raw.charAt(raw.length - 1) === ".") raw = raw.slice(0, -1);
+        copyText(raw).then(function (ok) {
+          if (ok) {
+            showToast("Copied: " + formatEntry(raw));
+            sfx("copy");
+          } else {
+            showToast("Copy did not work in this browser");
+          }
+        });
+      }
+
+      displayEl.addEventListener("click", copyCurrentValue);
+
+      /* ---------- memory and ANS ---------- */
+
+      function syncMemoryUI() {
+        memButtons.forEach(function (btn) {
+          var act = btn.dataset.mem;
+          if (act === "mc" || act === "mr") {
+            btn.classList.toggle("dim", settings.memory === null);
+          }
+          if (act === "ans") {
+            btn.classList.toggle("dim", lastAnswer === null);
+          }
+          if (act === "mr") {
+            btn.title = settings.memory === null
+              ? "Memory recall (empty)"
+              : "Memory recall: " + formatEntry(settings.memory);
+          }
+        });
+      }
+
+      function memoryAction(act) {
+        if (act === "mc") {
+          settings.memory = null;
+          saveSettings();
+          syncMemoryUI();
+          showToast("Memory cleared");
+          sfx("memory");
+          return;
+        }
+        if (act === "mr") {
+          if (settings.memory === null) {
+            showToast("Memory is empty");
+            sfx("back");
+            return;
+          }
+          if (error) startFresh();
+          if (evaluated) { committed = []; lastExpression = ""; evaluated = false; }
+          entry = trimNumber(parseFloat(settings.memory));
+          sfx("memory");
+          render({ animateLast: true });
+          return;
+        }
+        if (act === "ans") {
+          if (lastAnswer === null) {
+            showToast("No answer yet");
+            sfx("back");
+            return;
+          }
+          pressConstant(lastAnswer);
+          return;
+        }
+        var v = displayedValue();
+        var cur = settings.memory === null ? 0 : parseFloat(settings.memory);
+        settings.memory = trimNumber(act === "plus" ? cur + v : cur - v);
+        saveSettings();
+        syncMemoryUI();
+        sfx("memory");
+        showToast((act === "plus" ? "Added to memory: " : "Subtracted from memory: ") +
+          formatEntry(settings.memory));
+      }
+
+      /* ---------- panels ---------- */
+
+      function togglePanel(button, panel) {
+        var open = panel.classList.toggle("open");
+        button.classList.toggle("active", open);
+        button.setAttribute("aria-expanded", String(open));
+        return open;
+      }
+
+      var appEl = document.querySelector(".app");
+
+      function syncPanelAppClass() {
+        var anyOpen = sciPanel.classList.contains("open") ||
+          historyPanel.classList.contains("open");
+        appEl.classList.toggle("panel-open", anyOpen);
+      }
+
+      function closePanel(button, panel) {
+        panel.classList.remove("open");
+        button.classList.remove("active");
+        button.setAttribute("aria-expanded", "false");
+      }
+
+      btnSci.addEventListener("click", function () {
+        var open = togglePanel(btnSci, sciPanel);
+        if (open) closePanel(btnHistory, historyPanel);
+        syncPanelAppClass();
+      });
+
+      btnHistory.addEventListener("click", function () {
+        renderHistory();
+        var open = togglePanel(btnHistory, historyPanel);
+        if (open) closePanel(btnSci, sciPanel);
+        syncPanelAppClass();
+      });
+
+      btnClearHistory.addEventListener("click", function () {
+        history = [];
+        saveHistory();
+        renderHistory();
+      });
+
+      /* ---------- options: theme, sound, vibrate, angle, landscape ---------- */
+
+      function syncSettingsUI() {
+        document.documentElement.setAttribute("data-theme", settings.theme);
+        swatchButtons.forEach(function (btn) {
+          btn.setAttribute("aria-pressed", String(btn.dataset.theme === settings.theme));
+        });
+        btnAngle.textContent = settings.angle;
+        trigLabel.textContent = settings.angle === "DEG" ? "Trig in degrees" : "Trig in radians";
+        btnSound.textContent = settings.sound ? "♪ Sound on" : "♪ Sound off";
+        btnSound.classList.toggle("active", settings.sound);
+        btnSound.setAttribute("aria-pressed", String(settings.sound));
+        btnVibrate.textContent = settings.vibrate ? "≋ Vibrate on" : "≋ Vibrate off";
+        btnVibrate.classList.toggle("active", settings.vibrate);
+        btnVibrate.setAttribute("aria-pressed", String(settings.vibrate));
+      }
+
+      btnSound.addEventListener("click", function () {
+        settings.sound = !settings.sound;
+        saveSettings();
+        syncSettingsUI();
+        if (settings.sound) sfx("digit");
+      });
+
+      btnVibrate.addEventListener("click", function () {
+        settings.vibrate = !settings.vibrate;
+        saveSettings();
+        syncSettingsUI();
+        if (settings.vibrate) sfx("digit");
+      });
+
+      btnAngle.addEventListener("click", function () {
+        settings.angle = settings.angle === "DEG" ? "RAD" : "DEG";
+        saveSettings();
+        syncSettingsUI();
+        showToast(settings.angle === "DEG" ? "Degrees (DEG)" : "Radians (RAD)");
+        sfx("operator");
+      });
+
+      swatchButtons.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          settings.theme = btn.dataset.theme;
+          saveSettings();
+          syncSettingsUI();
+          sfx("digit");
+          showToast("Theme: " + btn.dataset.theme.charAt(0).toUpperCase() + btn.dataset.theme.slice(1));
+        });
+      });
+
+      var landMq = window.matchMedia("(orientation: landscape) and (max-height: 600px)");
+
+      function syncLandscape() {
+        var land = landMq.matches || forcedLandscape;
+        appEl.classList.toggle("landscape", land);
+        phoneEl.classList.toggle("landscape", land);
+        document.body.classList.toggle("force-landscape", forcedLandscape);
+        btnLandscape.classList.toggle("active", forcedLandscape);
+        btnLandscape.setAttribute("aria-pressed", String(forcedLandscape));
+      }
+
+      btnLandscape.addEventListener("click", function () {
+        forcedLandscape = !forcedLandscape;
+        syncLandscape();
+        sfx("operator");
+      });
+
+      if (landMq.addEventListener) landMq.addEventListener("change", syncLandscape);
+      else if (landMq.addListener) landMq.addListener(syncLandscape);
+
+      /* ---------- buttons ---------- */
+
+      function flashButton(btn) {
+        if (!btn) return;
+        btn.classList.add("pressed");
+        setTimeout(function () { btn.classList.remove("pressed"); }, 130);
+      }
+
+      document.querySelectorAll(".key").forEach(function (btn) {
+        btn.addEventListener("pointerdown", function () { flashButton(btn); });
+        btn.addEventListener("click", function () {
+          if (btn.dataset.input) {
+            inputDigit(btn.dataset.input);
+          } else if (btn.dataset.action === "operator") {
+            chooseOperator(btn.dataset.op);
+          } else if (btn.dataset.action === "equals") {
+            equals();
+          } else if (btn.dataset.action === "clear") {
+            clearAll();
+          } else if (btn.dataset.action === "backspace") {
+            backspace();
+          } else if (btn.dataset.action === "percent") {
+            percent();
+          } else if (btn.dataset.action === "dot") {
+            inputDot();
+          } else if (btn.dataset.action === "toggle-sign") {
+            toggleSign();
+          }
+        });
+      });
+
+      document.querySelectorAll(".sci-key").forEach(function (btn) {
+        btn.addEventListener("pointerdown", function () { flashButton(btn); });
+        btn.addEventListener("click", function () {
+          scientific(btn.dataset.sci);
+        });
+      });
+
+      memButtons.forEach(function (btn) {
+        btn.addEventListener("pointerdown", function () { flashButton(btn); });
+        btn.addEventListener("click", function () {
+          memoryAction(btn.dataset.mem);
+        });
+      });
+
+      [btnSci, btnHistory, btnSound, btnVibrate, btnAngle, btnLandscape].forEach(function (btn) {
+        btn.addEventListener("pointerdown", function () { flashButton(btn); });
+      });
+      swatchButtons.forEach(function (btn) {
+        btn.addEventListener("pointerdown", function () { flashButton(btn); });
+      });
+
+      /* ---------- keyboard (handy in the Mac preview) ---------- */
+
+      function buttonFor(key) {
+        return document.querySelector('[data-input="' + key + '"]') ||
+          document.querySelector('[data-action="' + key + '"]');
+      }
+      function opButtonFor(symbol) {
+        return document.querySelector('[data-op="' + symbol + '"]');
+      }
+      function sciButtonFor(name) {
+        return document.querySelector('[data-sci="' + name + '"]');
+      }
+
+      document.addEventListener("keydown", function (e) {
+        var k = e.key;
+        if (/^[0-9]$/.test(k)) { inputDigit(k); flashButton(buttonFor(k)); }
+        else if (k === "." || k === ",") { inputDot(); flashButton(buttonFor("dot")); }
+        else if (k === "+") { chooseOperator("+"); flashButton(opButtonFor("+")); }
+        else if (k === "-") { chooseOperator("−"); flashButton(opButtonFor("−")); }
+        else if (k === "*" || k === "x") { chooseOperator("×"); flashButton(opButtonFor("×")); }
+        else if (k === "/") { e.preventDefault(); chooseOperator("÷"); flashButton(opButtonFor("÷")); }
+        else if (k === "^") { chooseOperator("^"); flashButton(sciButtonFor("power")); }
+        else if (k === "%") { percent(); flashButton(buttonFor("percent")); }
+        else if (k === "(") { scientific("lparen"); flashButton(sciButtonFor("lparen")); }
+        else if (k === ")") { scientific("rparen"); flashButton(sciButtonFor("rparen")); }
+        else if (k === "!") { scientific("factorial"); flashButton(sciButtonFor("factorial")); }
+        else if (k === "Enter" || k === "=") { e.preventDefault(); equals(); flashButton(buttonFor("equals")); }
+        else if (k === "Backspace") { backspace(); flashButton(buttonFor("backspace")); }
+        else if (k === "Escape" || k === "Delete") { clearAll(); flashButton(buttonFor("clear")); }
+        else if (k.toLowerCase() === "s") { btnSci.click(); }
+        else if (k.toLowerCase() === "h") { btnHistory.click(); }
+      });
+
+      syncSettingsUI();
+      syncMemoryUI();
+      syncLandscape();
+      renderHistory();
+      render();
+    })();
+  </script>
+</body>
+</html>

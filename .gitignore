@@ -1,0 +1,14 @@
+# Build output (regenerated with android/build-apk.sh)
+android/build/
+
+# Copies of the web page that the build script puts into assets/
+android/src/main/assets/
+
+# Local debug signing key: never shared
+android/*.keystore
+
+# Built APKs (regenerate with android/build-apk.sh)
+*.apk
+*.idsig
+
+.DS_Store
